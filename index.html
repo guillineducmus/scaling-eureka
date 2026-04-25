@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Musical MCM 3 - Nextcloud</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            background: url('semeur.jpg') no-repeat center center fixed;
+            background-size: cover;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .quiz-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 30px;
+            max-width: 800px;
+            width: 100%;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+        .header { text-align: center; margin-bottom: 20px; }
+        .score-display {
+            background: #2c3e50; color: white; padding: 10px 20px;
+            border-radius: 25px; display: inline-block; font-size: 18px; font-weight: bold; margin-bottom: 15px;
+        }
+        .question-number { font-size: 16px; color: #7f8c8d; margin-bottom: 10px; }
+        .audio-player { width: 100%; margin: 20px 0; background: #34495e; border-radius: 10px; padding: 15px; }
+        .audio-player audio { width: 100%; outline: none; }
+        .question { font-size: 24px; color: #2c3e50; text-align: center; margin: 20px 0; font-weight: bold; }
+        .answers { display: flex; flex-direction: column; gap: 15px; margin: 25px 0; }
+        .answer-btn {
+            padding: 18px 25px; font-size: 16px; border: 3px solid #3498db;
+            background: white; color: #2c3e50; border-radius: 10px;
+            cursor: pointer; transition: all 0.3s ease; text-align: left; font-weight: 500;
+        }
+        .answer-btn:hover:not(:disabled) { background: #3498db; color: white; transform: translateX(5px); }
+        .answer-btn.selected { background: #3498db; color: white; border-color: #2980b9; }
+        .answer-btn.correct { background: #27ae60; color: white; border-color: #219a52; }
+        .answer-btn.wrong { background: #e74c3c; color: white; border-color: #c0392b; }
+        .answer-btn:disabled { cursor: not-allowed; opacity: 0.7; }
+        .validate-btn, .next-btn, .restart-btn {
+            background: #e74c3c; color: white; border: none; padding: 15px 40px;
+            font-size: 18px; border-radius: 25px; cursor: pointer;
+            display: block; margin: 20px auto; transition: all 0.3s ease; font-weight: bold;
+        }
+        .validate-btn:hover, .next-btn:hover, .restart-btn:hover { background: #c0392b; transform: scale(1.05); }
+        .next-btn { background: #3498db; display: none; }
+        .next-btn:hover { background: #2980b9; }
+        .restart-btn { background: #27ae60; display: none; }
+        .restart-btn:hover { background: #219a52; }
+        .feedback {
+            text-align: center; font-size: 28px; font-weight: bold;
+            padding: 20px; border-radius: 10px; margin: 20px 0; display: none;
+        }
+        .feedback.bravo { background: #d4edda; color: #155724; border: 2px solid #c3e6cb; display: block; }
+        .feedback.rate { background: #f8d7da; color: #721c24; border: 2px solid #f5c6cb; display: block; }
+        .final-score {
+            text-align: center; font-size: 48px; font-weight: bold;
+            color: #2c3e50; margin: 30px 0; padding: 30px;
+            background: #ecf0f1; border-radius: 15px;
+        }
+        .final-message { text-align: center; font-size: 22px; color: #7f8c8d; margin: 20px 0; }
+        .hidden { display: none; }
+        .progress-bar { width: 100%; height: 8px; background: #ecf0f1; border-radius: 4px; margin: 20px 0; overflow: hidden; }
+        .progress-fill { height: 100%; background: #3498db; transition: width 0.3s ease; }
+    </style>
+</head>
+<body>
+    <div class="quiz-container">
+        <div class="header">
+            <div class="score-display" id="scoreDisplay">Score : 0/20</div>
+            <div class="question-number" id="questionNumber">Question 1 sur 20</div>
+        </div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressBar" style="width: 5%;"></div>
+        </div>
+
+        <div id="quizContent">
+            <div class="audio-player">
+                <audio id="audioPlayer" controls>
+                    <source src="" type="audio/mpeg">
+                    Votre navigateur ne supporte pas le lecteur audio.
+                </audio>
+            </div>
+            <div class="question">De quel extrait s'agit-il ?</div>
+            <div class="answers" id="answersContainer"></div>
+            <div class="feedback" id="feedback"></div>
+            <button class="validate-btn" id="validateBtn" onclick="validateAnswer()">Valider</button>
+            <button class="next-btn" id="nextBtn" onclick="nextQuestion()">Extrait suivant →</button>
+        </div>
+
+        <div id="finalScreen" class="hidden">
+            <div class="final-score" id="finalScore"></div>
+            <div class="final-message" id="finalMessage"></div>
+            <button class="restart-btn" id="restartBtn" onclick="restartQuiz()" style="display: block;">🔄 Refaire le quiz</button>
+        </div>
+    </div>
+
+    <script>
+        // BASE DE DONNÉES DES 21 EXTRAITS QUIZ 3 - LIENS DIRECTS NEXCLOUD ÉDUCATION
+        const allTracks = [
+            { id: 1, composer: "Barbara Strozzi", work: "Lagrime Mie", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Barbara%20Strozzi%20-Lagrime%20Mie.mp3" },
+            { id: 2, composer: "Beethoven", work: "Sonate pour piano 'Clair de lune' -1- Adagio Sostenuto", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Beethoven%20-Sonate%20pour%20piano%20'Clair%20de%20lune'%20-1-%20Adagio%20Sostenuto.mp3" },
+            { id: 3, composer: "Boccherini", work: "Quintette à cordes op.11 n°5 - Menuet", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Boccherini%20-Quintette%20%C3%A0%20cordes%20op.11%20n%C2%B05%20-Menuet.mp3" },
+            { id: 4, composer: "Brahms", work: "Quatuor avec Piano op. 25_ IV. Rondo alla zingarese (Presto)", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Brahms%20-Quatuor%20avec%20Piano%20op.%2025_%20IV.%20Rondo%20alla%20zingarese%20(Presto).mp3" },
+            { id: 5, composer: "Chopin", work: "Sonate pour piano n°2 - Marche funèbre", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Chopin%20-Sonate%20pour%20piano%20n%C2%B02%20-Marche%20fun%C3%A8bre.mp3" },
+            { id: 6, composer: "Chostakovitch", work: "Trio n°2 - IV Allegretto", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Chostakovitch%20-%20trio%20n%C2%B02%20-IV%20Allegretto.mp3" },
+            { id: 7, composer: "Dvorak", work: "Symphonie du nouveau monde -4. Allegro con fuoco", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Dvorak-%20Symphonie%20du%20nouveau%20monde%20-4.%20Allegro%20con%20fuoco.mp3" },
+            { id: 8, composer: "Fauré", work: "Pelléas et Mélisande - Sicilienne", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Faur%C3%A9%20-Pell%C3%A9as%20et%20M%C3%A9lisande%20-Sicilienne.mp3" },
+            { id: 9, composer: "Gershwin", work: "Summertime", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Gershwin%20-Summertime.mp3" },
+            { id: 10, composer: "Haendel", work: "Zadok the Priest", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Haendel%20-Zadok%20the%20Priest.mp3" },
+            { id: 11, composer: "Henry VIII", work: "Pastime with Good Company", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Henry%20VIII%20-Pastime%20with%20Good%20Company.mp3" },
+            { id: 12, composer: "Mahler", work: "Symphonie n°5 -1er mouvement -Trauermarsch", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Mahler%20-Symphonie%20n%C2%B05%20-1er%20mouvement%20-Trauermarsch.mp3" },
+            { id: 13, composer: "Mendelssohn", work: "Concerto pour violon - I. Allegro molto appassionato", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Mendelssohn%20-Concerto%20pour%20violon%20-%20I.%20Allegro%20molto%20appassionato.mp3" },
+            { id: 14, composer: "Mozart", work: "Concerto pour piano n°20 - I", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Mozart%20-Concerto%20pour%20piano%20n%C2%B020%20-I.mp3" },
+            { id: 15, composer: "Offenbach", work: "Orphée aux enfers - Ouverture galop", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Offenbach%20-Orph%C3%A9e%20aux%20enfers_ouverture%20galop.mp3" },
+            { id: 16, composer: "Rachmaninov", work: "Danses symphoniques", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Rachmaninov%20-Danses%20symphoniques.mp3" },
+            { id: 17, composer: "Rodrigo", work: "Concerto d'Aranjuez - II. Adagio", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Rodrigo%20-Concerto%20d'Aranjuez%20-%20II.%20Adagio.mp3" },
+            { id: 18, composer: "Stravinsky", work: "Le Sacre du Printemps - Danse des adolescentes", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Stravinsky%20-Le%20Sacre%20du%20Printemps%20-Danse%20des%20adolescentes.mp3" },
+            { id: 19, composer: "Vaughan Williams", work: "Greensleeves", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Vaughan%20Williams%20-Greensleeves.mp3" },
+            { id: 20, composer: "Vivaldi", work: "Concerto Grosso op. 3_10 - Allegro", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Vivaldi%20-Concerto%20Grosso%20op.%203_10%20-Allegro.mp3" },
+            { id: 21, composer: "Wagner", work: "La chevauchée des Walkyries", file: "https://nuage03.apps.education.fr/public.php/dav/files/D5E254c78kRSB7f/Wagner%20-La%20chevauch%C3%A9e%20des%20Walkyries.mp3" }
+        ];
+
+        let currentQuestions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let selectedAnswer = null;
+
+        function shuffleArray(array) {
+            const shuffled = [...array];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return shuffled;
+        }
+
+        function selectQuestions() {
+            const shuffled = shuffleArray(allTracks);
+            currentQuestions = shuffled.slice(0, 20);
+        }
+
+        function generateAnswers(correctTrack) {
+            const otherTracks = allTracks.filter(t => t.id !== correctTrack.id);
+            const shuffledOthers = shuffleArray(otherTracks);
+            const wrongAnswers = shuffledOthers.slice(0, 2);
+            const answers = [
+                { text: `${correctTrack.composer} - ${correctTrack.work}`, correct: true, id: correctTrack.id },
+                { text: `${wrongAnswers[0].composer} - ${wrongAnswers[0].work}`, correct: false, id: wrongAnswers[0].id },
+                { text: `${wrongAnswers[1].composer} - ${wrongAnswers[1].work}`, correct: false, id: wrongAnswers[1].id }
+            ];
+            return shuffleArray(answers);
+        }
+
+        function displayQuestion() {
+            const currentTrack = currentQuestions[currentQuestionIndex];
+            const answers = generateAnswers(currentTrack);
+            
+            document.getElementById('questionNumber').textContent = `Question ${currentQuestionIndex + 1} sur 20`;
+            document.getElementById('scoreDisplay').textContent = `Score : ${score}/20`;
+            document.getElementById('progressBar').style.width = `${((currentQuestionIndex + 1) / 20) * 100}%`;
+            
+            const audioPlayer = document.getElementById('audioPlayer');
+            audioPlayer.src = currentTrack.file;
+            audioPlayer.load();
+            
+            const answersContainer = document.getElementById('answersContainer');
+            answersContainer.innerHTML = '';
+            
+            answers.forEach((answer) => {
+                const btn = document.createElement('button');
+                btn.className = 'answer-btn';
+                btn.textContent = answer.text;
+                btn.dataset.correct = answer.correct;
+                btn.onclick = () => selectAnswer(btn);
+                answersContainer.appendChild(btn);
+            });
+            
+            selectedAnswer = null;
+            document.getElementById('feedback').className = 'feedback';
+            document.getElementById('feedback').style.display = 'none';
+            document.getElementById('validateBtn').style.display = 'block';
+            document.getElementById('nextBtn').style.display = 'none';
+            
+            const allBtns = document.querySelectorAll('.answer-btn');
+            allBtns.forEach(btn => {
+                btn.disabled = false;
+                btn.classList.remove('selected', 'correct', 'wrong');
+            });
+        }
+
+        function selectAnswer(btn) {
+            if (document.getElementById('validateBtn').style.display === 'none') return;
+            document.querySelectorAll('.answer-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            selectedAnswer = btn;
+        }
+
+        function validateAnswer() {
+            if (!selectedAnswer) { alert("Veuillez sélectionner une réponse !"); return; }
+            
+            const isCorrect = selectedAnswer.dataset.correct === 'true';
+            const feedback = document.getElementById('feedback');
+            const allBtns = document.querySelectorAll('.answer-btn');
+            
+            allBtns.forEach(btn => {
+                btn.disabled = true;
+                if (btn.dataset.correct === 'true') btn.classList.add('correct');
+            });
+            
+            if (isCorrect) {
+                score++;
+                feedback.textContent = "🎉 Bravo !";
+                feedback.className = 'feedback bravo';
+            } else {
+                selectedAnswer.classList.add('wrong');
+                feedback.textContent = "❌ Raté !";
+                feedback.className = 'feedback rate';
+            }
+            
+            document.getElementById('scoreDisplay').textContent = `Score : ${score}/20`;
+            document.getElementById('validateBtn').style.display = 'none';
+            document.getElementById('nextBtn').style.display = 'block';
+        }
+
+        function nextQuestion() {
+            currentQuestionIndex++;
+            if (currentQuestionIndex >= 20) showFinalResults();
+            else displayQuestion();
+        }
+
+        function showFinalResults() {
+            document.getElementById('quizContent').classList.add('hidden');
+            document.getElementById('finalScreen').classList.remove('hidden');
+            document.getElementById('questionNumber').style.display = 'none';
+            document.getElementById('scoreDisplay').style.display = 'none';
+            document.getElementById('progressBar').style.display = 'none';
+            
+            const finalScore = document.getElementById('finalScore');
+            const finalMessage = document.getElementById('finalMessage');
+            finalScore.textContent = `${score} / 20`;
+            
+            let message = "";
+            if (score === 20) message = "🏆 Exceptionnel ! Un sans faute !";
+            else if (score >= 17) message = "🌟 Excellent travail !";
+            else if (score >= 14) message = "👍 Très bien !";
+            else if (score >= 10) message = "✅ Bien ! Continuez comme ça !";
+            else if (score >= 5) message = "📚 Pas mal, mais vous pouvez faire mieux !";
+            else message = "💪 Courage, recommencez pour progresser !";
+            
+            finalMessage.textContent = message;
+        }
+
+        function restartQuiz() {
+            currentQuestionIndex = 0;
+            score = 0;
+            selectedAnswer = null;
+            document.getElementById('quizContent').classList.remove('hidden');
+            document.getElementById('finalScreen').classList.add('hidden');
+            document.getElementById('questionNumber').style.display = 'block';
+            document.getElementById('scoreDisplay').style.display = 'inline-block';
+            document.getElementById('progressBar').style.display = 'block';
+            selectQuestions();
+            displayQuestion();
+        }
+
+        window.onload = function() {
+            selectQuestions();
+            displayQuestion();
+        };
+    </script>
+</body>
+</html>
